@@ -179,8 +179,13 @@
                             <p class="mt-1 text-xs text-slate-500">{{ item.description }}</p>
                           }
                           <!-- Phones: price, quantity and total under the name instead of in their own columns -->
+                          @if (item.discountType) {
+                            <p class="mt-1 text-xs font-semibold text-red-300">
+                              {{ item.discountType === 'PERCENT' ? item.discountValue + '% off · ' : 'Discount ' }}− {{ item.discountAmount | taka }}
+                            </p>
+                          }
                           <p class="mt-1 text-sm md:hidden">
-                            <span class="text-slate-400">{{ item.quantity }} × {{ item.unitPrice | taka }} =</span>
+                            <span class="text-slate-400">{{ item.quantity }} × {{ item.unitPrice | taka }}{{ item.discountType ? ' − ' + (item.discountAmount | taka) : '' }} =</span>
                             <span class="font-semibold text-white">{{ item.lineTotal | taka }}</span>
                           </p>
                         </div>

@@ -244,6 +244,8 @@ export class ExchangePage implements OnInit {
             imageDescriptions: imageDescriptions(l.images),
             variantId: l.variantId,
             stockItemId: l.variantId === null ? null : l.stockItemId,
+            discountType: null,
+            discountValue: 0,
           },
         })),
         reason: this.reason(),

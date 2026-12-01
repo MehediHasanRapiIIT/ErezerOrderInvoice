@@ -47,7 +47,7 @@ class NotificationIntegrationTest extends IntegrationTest {
 
     /** Endpoints that change nothing worth telling anyone, or that nobody signed in calls. Everything else must notify. */
     private static final Set<String> NOT_ACTIONS = Set.of(
-            "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/forgot-password",
+            "/api/auth/login", "/api/auth/refresh", "/api/auth/logout", "/api/auth/logout-all", "/api/auth/forgot-password",
             "/api/files/images", "/api/files/receipts", "/api/files/employee-images", "/api/files/selfies",
             "/api/files/daily-expense-receipts", "/api/files/remote-images",
             "/api/webhooks/steadfast", "/api/integrations/shop/orders", "/api/integrations/shop/orders/{number}/cancel", "/api/courier/settings/test", "/api/courier/preview",

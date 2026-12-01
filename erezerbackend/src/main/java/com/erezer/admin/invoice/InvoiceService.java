@@ -53,6 +53,18 @@ public class InvoiceService {
         return new Invoice(order.getOrderNumber(), renderer.render(toData(order)));
     }
 
+    /** "10% off · − ৳180.00" or "Discount − ৳100.00"; null when the product has no discount of its own. */
+    private static String discountLabel(OrderItem item) {
+        if (item.getDiscountType() == null) {
+            return null;
+        }
+        String amount = "− ৳" + String.format(java.util.Locale.ENGLISH, "%,.2f", item.getDiscountAmount());
+        if (item.getDiscountType() == com.erezer.admin.order.ItemDiscountType.PERCENT) {
+            return item.getDiscountValue().stripTrailingZeros().toPlainString() + "% off · " + amount;
+        }
+        return "Discount " + amount;
+    }
+
     /** Most invoices in one file: each can carry product pictures, so the file grows quickly. */
     public static final int MAX_BULK = 100;
 
@@ -100,7 +112,7 @@ public class InvoiceService {
             }
             lines.add(new InvoiceData.Line(item.getPosition() + 1, item.getProductName(), item.getProductCode(),
                     item.getDescription(), item.getColor(), item.getSize(), item.getUnitPrice(), item.getQuantity(),
-                    item.getLineTotal(), images));
+                    item.getLineTotal(), images, discountLabel(item)));
         }
         return new InvoiceData(order.getOrderNumber(), order.getCreatedAt().atZone(appProperties.zoneId()),
                 order.getPaymentMethod().label(), order.getCustomerName(), order.getCustomerPhone(),

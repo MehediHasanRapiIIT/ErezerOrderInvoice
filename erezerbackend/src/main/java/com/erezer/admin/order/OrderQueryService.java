@@ -127,7 +127,8 @@ public class OrderQueryService {
                         i.getSize(), i.getUnitPrice(), i.getQuantity(), i.getLineTotal(),
                         i.getImages().stream()
                                 .map(img -> new Image(img.getFile().getId(), files.url(img.getFile()), img.getDescription()))
-                                .toList(), i.getVariantId(), i.getStockItemId()))
+                                .toList(), i.getVariantId(), i.getStockItemId(),
+                        i.getDiscountType(), i.getDiscountValue(), i.getDiscountAmount()))
                 .toList();
 
         return new OrderDetail(order.getId(), order.getOrderNumber(), order.getStatus(), order.getPaymentMethod(),

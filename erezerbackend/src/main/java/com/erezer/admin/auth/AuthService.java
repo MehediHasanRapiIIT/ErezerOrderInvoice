@@ -83,6 +83,14 @@ class AuthService {
         refreshTokens.revoke(rawRefreshToken);
     }
 
+    /** Signs the user out on every device: all their sessions end and every access token stops working. */
+    @Transactional
+    public void logoutEverywhere(long userId) {
+        User user = loadUser(userId);
+        user.invalidateSessions(clock.instant());
+        refreshTokens.revokeAll(userId);
+    }
+
     @Transactional(readOnly = true)
     CurrentUserResponse currentUser(long userId) {
         return toResponse(loadUser(userId));
@@ -108,7 +116,8 @@ class AuthService {
     private Session newSession(User user, ClientInfo client) {
         IssuedToken access = jwtTokenService.issueAccessToken(user);
         String refresh = refreshTokens.create(user, client);
-        return new Session(new TokenResponse(access.value(), access.expiresAt(), toResponse(user)), refresh);
+        return new Session(new TokenResponse(access.value(), access.expiresAt(), toResponse(user)), refresh,
+                refreshTokens.ttlFor(user));
     }
 
     private User loadUser(long userId) {
@@ -125,6 +134,7 @@ class AuthService {
     }
 
     /** Body for the client plus the raw refresh token, which only ever leaves as an HttpOnly cookie. */
-    record Session(TokenResponse body, String refreshToken) {
+    /** @param refreshTtl how long the refresh cookie lives: longer for admins */
+    record Session(TokenResponse body, String refreshToken, java.time.Duration refreshTtl) {
     }
 }

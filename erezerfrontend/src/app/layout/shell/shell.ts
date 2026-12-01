@@ -7,6 +7,7 @@ import { UnreadService } from '../../features/notifications/data/unread.service'
 import { StaffApi } from '../../features/staff/data/staff.api';
 import { ROLE_LABELS } from '../../core/auth/auth.models';
 import { AuthService } from '../../core/auth/auth.service';
+import { ConfirmService } from '../../shared/ui/confirm-dialog';
 import { NAV_ITEMS } from '../nav-items';
 
 const UNREAD_REFRESH_MS = 60_000;
@@ -24,6 +25,7 @@ export class Shell {
 
   private readonly staffApi = inject(StaffApi);
   private readonly push = inject(PushService);
+  private readonly confirm = inject(ConfirmService);
   protected readonly unread = inject(UnreadService);
   /** "Forgot password" requests waiting for an admin, shown on the Staff Management item. */
   protected readonly passwordRequests = signal(0);
@@ -72,6 +74,18 @@ export class Shell {
       .passwordRequests()
       .pipe(catchError(() => of([])))
       .subscribe((list) => this.passwordRequests.set(list.length));
+  }
+
+  /** For a lost or shared phone or computer: ends this account's sessions everywhere, this one included. */
+  protected async logoutEverywhere(): Promise<void> {
+    const ok = await this.confirm.ask({
+      title: 'Sign out of all devices?',
+      message: 'Every phone and computer signed in to your account will need to sign in again, this one too.',
+      danger: true,
+    });
+    if (!ok) return;
+    await this.push.disable();
+    this.auth.logoutEverywhere().subscribe({ error: () => this.auth.logout() });
   }
 
   /** Stops pushes to this device first. Being signed out for inactivity doesn't: they should still arrive. */

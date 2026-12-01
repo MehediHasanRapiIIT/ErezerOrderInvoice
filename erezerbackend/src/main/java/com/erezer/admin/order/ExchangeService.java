@@ -216,14 +216,18 @@ public class ExchangeService {
         return result;
     }
 
-    /** What the customer actually paid per unit: the price less its share of the order discount. */
+    /**
+     * What the customer actually paid per unit: the price after the product's own discount, less its share of the
+     * order discount.
+     */
     static BigDecimal unitCredit(Order order, OrderItem item) {
+        BigDecimal unit = item.getNetUnitPrice();
         if (order.getDiscount().signum() == 0 || order.getSubtotal().signum() == 0) {
-            return item.getUnitPrice();
+            return unit.setScale(2, RoundingMode.HALF_UP);
         }
         BigDecimal share = order.getSubtotal().subtract(order.getDiscount())
                 .divide(order.getSubtotal(), 10, RoundingMode.HALF_UP);
-        return item.getUnitPrice().multiply(share).setScale(2, RoundingMode.HALF_UP);
+        return unit.multiply(share).setScale(2, RoundingMode.HALF_UP);
     }
 
     private static void requireDelivered(Order order) {
@@ -236,7 +240,7 @@ public class ExchangeService {
         var r = line.replacement();
         return new com.erezer.admin.order.dto.OrderDtos.OrderItemRequest(r.productName(), r.productCode(),
                 r.description(), r.color(), r.size(), r.unitPrice(), line.quantity(), r.imageIds(), r.variantId(),
-                r.stockItemId(), r.imageDescriptions());
+                r.stockItemId(), r.imageDescriptions(), r.discountType(), r.discountValue());
     }
 
     private static String describe(OrderItem item, int quantity) {

@@ -193,6 +193,9 @@ class InvoicePdfRenderer {
             if (line.description() != null) {
                 description.addElement(new Paragraph(fonts.phrase(line.description(), 8.5f, false, MUTED)));
             }
+            if (line.discount() != null) {
+                description.addElement(new Paragraph(fonts.phrase(line.discount(), 8.5f, true, DISCOUNT)));
+            }
             table.addCell(description);
 
             table.addCell(itemCell(fonts.phrase(String.valueOf(line.quantity()), 9.5f, false, INK), Element.ALIGN_CENTER, background));

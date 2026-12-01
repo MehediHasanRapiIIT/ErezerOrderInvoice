@@ -75,6 +75,21 @@ export function imageDescriptions(images: OrderImage[]): Record<number, string> 
   return Object.fromEntries(images.filter((i) => i.description?.trim()).map((i) => [i.fileId, i.description!.trim()]));
 }
 
+/** A product's discount: PERCENT (10 = 10% off) or FLAT (taka off the line). */
+export type ItemDiscountType = 'PERCENT' | 'FLAT';
+
+/** What a product line comes to: price × quantity, less its own discount (never below zero). */
+export function lineAmounts(unitPrice: number, quantity: number, type: ItemDiscountType | null, value: number): {
+  gross: number;
+  discount: number;
+  net: number;
+} {
+  const gross = Math.round(unitPrice * quantity * 100) / 100;
+  const raw = !type || !(value > 0) ? 0 : type === 'PERCENT' ? (gross * Math.min(value, 100)) / 100 : value;
+  const discount = Math.min(Math.round(raw * 100) / 100, gross);
+  return { gross, discount, net: Math.round((gross - discount) * 100) / 100 };
+}
+
 export interface OrderItem {
   id: number;
   productName: string;
@@ -84,8 +99,13 @@ export interface OrderItem {
   size?: string;
   unitPrice: number;
   quantity: number;
+  /** After this product's own discount. */
   lineTotal: number;
   images: OrderImage[];
+  discountType?: ItemDiscountType | null;
+  discountValue?: number;
+  /** Taka the product's discount takes off the line. */
+  discountAmount?: number;
   /** Stock variant; its name is shown in `color`. */
   variantId?: number | null;
   /** The variant's size whose stock the item holds. */
@@ -312,6 +332,9 @@ export interface OrderItemRequest {
   variantId?: number | null;
   /** The variant's size (its name goes in `size`). */
   stockItemId?: number | null;
+  /** This product's own discount: a percentage, or taka off the whole line. */
+  discountType: ItemDiscountType | null;
+  discountValue: number;
 }
 
 export interface OrderRequest {

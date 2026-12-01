@@ -24,16 +24,7 @@ import { SoldProductsApi } from '../../sold-products/sold-products.api';
 import { TakaPipe } from '../../../shared/ui/taka.pipe';
 import { OrderApi } from '../data/order.api';
 import { PAYMENT_LABELS, PAYMENT_METHODS, PLATFORM_LABELS, PLATFORMS, SIZE_SUGGESTIONS } from '../data/order-labels';
-import {
-  ExchangeInfo,
-  imageDescriptions,
-  OrderDetail,
-  OrderImage,
-  OrderPlatform,
-  OrderRequest,
-  PaymentMethod,
-  StaffOption,
-} from '../data/order.models';
+import { ExchangeInfo, imageDescriptions, ItemDiscountType, lineAmounts, OrderDetail, OrderImage, OrderPlatform, OrderRequest, PaymentMethod, StaffOption } from '../data/order.models';
 import { BdDatePipe } from '../../../shared/ui/bd-date.pipe';
 import { BackToList, ListMemory } from '../../../core/list-memory';
 
@@ -58,6 +49,9 @@ type ItemForm = FormGroup<{
   size: FormControl<string>;
   unitPrice: FormControl<number | null>;
   quantity: FormControl<number>;
+  /** This product's own discount, as a percentage or taka off the line. */
+  discountType: FormControl<ItemDiscountType>;
+  discountValue: FormControl<number | null>;
   images: FormControl<OrderImage[]>;
 }>;
 
@@ -144,7 +138,11 @@ export class OrderFormPage implements OnInit, HasUnsavedChanges {
   });
 
   protected readonly subtotal = computed(() =>
-    (this.formValue().items ?? []).reduce((sum, i) => sum + (Number(i?.unitPrice) || 0) * (Number(i?.quantity) || 0), 0),
+    (this.formValue().items ?? []).reduce(
+      (sum, i) =>
+        sum + lineAmounts(Number(i?.unitPrice) || 0, Number(i?.quantity) || 0, i?.discountType ?? 'PERCENT', Number(i?.discountValue) || 0).net,
+      0,
+    ),
   );
   /** Set when editing an exchange order: its money works differently (see `total`). */
   protected readonly exchange = signal<ExchangeInfo | null>(null);
@@ -414,6 +412,8 @@ export class OrderFormPage implements OnInit, HasUnsavedChanges {
           size: item.size ?? '',
           unitPrice: item.unitPrice,
           quantity: item.quantity,
+          discountType: item.discountType ?? 'PERCENT',
+          discountValue: item.discountType ? (item.discountValue ?? null) : null,
           images: item.images,
         }),
       ),
@@ -455,8 +455,24 @@ export class OrderFormPage implements OnInit, HasUnsavedChanges {
       size: [value?.size ?? '', Validators.maxLength(30)],
       unitPrice: this.fb.control<number | null>(value?.unitPrice ?? null, [Validators.required, Validators.min(0)]),
       quantity: [value?.quantity ?? 1, [Validators.required, Validators.min(1), Validators.max(10000)]],
+      discountType: this.fb.control<ItemDiscountType>(value?.discountType ?? 'PERCENT'),
+      discountValue: this.fb.control<number | null>(value?.discountValue ?? null, [Validators.min(0)]),
       images: this.fb.control<OrderImage[]>(value?.images ?? []),
     });
+  }
+
+  /** Price × quantity, the product's discount and what is left, for the line under each product. */
+  protected amounts(item: ItemForm): { gross: number; discount: number; net: number } {
+    const v = item.getRawValue();
+    return lineAmounts(Number(v.unitPrice) || 0, Number(v.quantity) || 0, v.discountType, Number(v.discountValue) || 0);
+  }
+
+  /** True when the typed discount is more than the product (or over 100%). */
+  protected itemDiscountTooLarge(item: ItemForm): boolean {
+    const v = item.getRawValue();
+    const value = Number(v.discountValue) || 0;
+    if (v.discountType === 'PERCENT') return value > 100;
+    return value > this.amounts(item).gross;
   }
 
   private upload(item: ItemForm, files: File[]): void {
@@ -529,6 +545,8 @@ export class OrderFormPage implements OnInit, HasUnsavedChanges {
         size: i.size.trim() || null,
         unitPrice: Number(i.unitPrice) || 0,
         quantity: Number(i.quantity) || 1,
+        discountType: Number(i.discountValue) > 0 ? i.discountType : null,
+        discountValue: Number(i.discountValue) > 0 ? Number(i.discountValue) : 0,
         imageIds: i.images.map((img) => img.fileId),
         imageDescriptions: imageDescriptions(i.images),
         variantId: i.variantId,

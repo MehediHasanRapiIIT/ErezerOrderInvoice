@@ -113,7 +113,8 @@ class InvoicePdfRendererTest {
 
     private static InvoiceData.Line line(int number, String name, List<PreparedImage> images) {
         return new InvoiceData.Line(number, name, "TS-100" + number, number == 1 ? "100% cotton" : null,
-                "White", "L", new BigDecimal("900.00"), number, new BigDecimal(900 * number).setScale(2), images);
+                "White", "L", new BigDecimal("900.00"), number, new BigDecimal(900 * number).setScale(2), images,
+                number == 2 ? "10% off · − ৳180.00" : null);
     }
 
     private static InvoiceData invoice(List<InvoiceData.Line> lines) {

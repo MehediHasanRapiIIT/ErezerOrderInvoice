@@ -77,11 +77,35 @@
               <span class="field-label">Unit price (৳) *</span>
               <input type="number" min="0" step="0.01" formControlName="unitPrice" class="field" placeholder="0.00" [class.field-invalid]="item.controls.unitPrice.invalid && item.controls.unitPrice.touched" />
             </label>
+            <div class="block sm:col-span-2">
+              <span class="field-label">Discount <span class="font-normal text-slate-500">(optional)</span></span>
+              <div class="flex">
+                <input type="number" min="0" step="0.01" formControlName="discountValue" class="field rounded-r-none" placeholder="0"
+                       [attr.aria-label]="'Discount for product ' + (i + 1)" [class.field-invalid]="itemDiscountTooLarge(item)" />
+                <div class="flex shrink-0 overflow-hidden rounded-r-lg border border-l-0 border-line" role="radiogroup" aria-label="Discount type">
+                  <button type="button" class="px-3 text-sm font-semibold" role="radio" [attr.aria-checked]="item.controls.discountType.value === 'PERCENT'"
+                          [class]="item.controls.discountType.value === 'PERCENT' ? 'bg-brand text-white' : 'text-slate-300 hover:bg-white/5'"
+                          (click)="item.controls.discountType.setValue('PERCENT'); item.markAsDirty()">%</button>
+                  <button type="button" class="border-l border-line px-3 text-sm font-semibold" role="radio" [attr.aria-checked]="item.controls.discountType.value === 'FLAT'"
+                          [class]="item.controls.discountType.value === 'FLAT' ? 'bg-brand text-white' : 'text-slate-300 hover:bg-white/5'"
+                          (click)="item.controls.discountType.setValue('FLAT'); item.markAsDirty()">৳</button>
+                </div>
+              </div>
+              @if (itemDiscountTooLarge(item)) {
+                <span class="field-error">{{ item.controls.discountType.value === 'PERCENT' ? 'At most 100%' : 'More than the product costs' }}</span>
+              }
+            </div>
           </div>
-          <p class="mt-3 text-right text-sm text-slate-400">
-            Line total:
-            <span class="font-semibold text-white">{{ (item.controls.unitPrice.value ?? 0) * (item.controls.quantity.value || 0) | taka }}</span>
-          </p>
+          @if (amounts(item); as a) {
+            <p class="mt-3 flex flex-wrap items-baseline justify-end gap-x-2 text-sm text-slate-400">
+              Line total:
+              @if (a.discount > 0) {
+                <span class="text-slate-500 line-through">{{ a.gross | taka }}</span>
+                <span class="text-red-300">− {{ a.discount | taka }}{{ item.controls.discountType.value === 'PERCENT' ? ' (' + item.controls.discountValue.value + '% off)' : '' }}</span>
+              }
+              <span class="font-semibold text-white">{{ a.net | taka }}</span>
+            </p>
+          }
 
           <!-- Images -->
           <div class="mt-4 border-t border-line pt-4">

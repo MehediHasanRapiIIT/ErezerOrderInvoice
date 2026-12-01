@@ -134,6 +134,43 @@ class AuthFlowIntegrationTest {
     }
 
     @Test
+    void adminsStaySignedInForThirtyDaysAndOthersForThirtyMinutes() throws Exception {
+        String admin = "admin-" + UUID.randomUUID() + "@test.local";
+        users.save(new User("Test Admin", admin, null, passwordEncoder.encode(PASSWORD), Role.ADMIN));
+        Cookie adminCookie = login(admin).getResponse().getCookie(COOKIE);
+        org.assertj.core.api.Assertions.assertThat(adminCookie.getMaxAge()).isEqualTo(30 * 24 * 60 * 60);
+        // Each refresh starts the 30 days again.
+        Cookie renewed = mvc.perform(post("/api/auth/refresh").cookie(adminCookie)).andExpect(status().isOk()).andReturn()
+                .getResponse().getCookie(COOKIE);
+        org.assertj.core.api.Assertions.assertThat(renewed.getMaxAge()).isEqualTo(30 * 24 * 60 * 60);
+
+        Cookie moderatorCookie = login(moderator(List.of())).getResponse().getCookie(COOKIE);
+        org.assertj.core.api.Assertions.assertThat(moderatorCookie.getMaxAge()).isEqualTo(30 * 60);
+    }
+
+    @Test
+    void signingOutOfAllDevicesEndsEverySession() throws Exception {
+        String email = moderator(List.of());
+        MvcResult phone = login(email);
+        MvcResult laptop = login(email);
+        String laptopToken = accessToken(laptop);
+        // Token times are whole seconds, so a token from the same second as the sign-out would still pass.
+        Thread.sleep(1100);
+
+        mvc.perform(post("/api/auth/logout-all").header("Authorization", "Bearer " + laptopToken))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge(COOKIE, 0));
+
+        // The other device can't renew its session, and this device's access token stops working.
+        mvc.perform(post("/api/auth/refresh").cookie(phone.getResponse().getCookie(COOKIE)))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/auth/me").header("Authorization", "Bearer " + laptopToken))
+                .andExpect(status().isUnauthorized());
+        // Signing in again works.
+        login(email);
+    }
+
+    @Test
     void deactivatedUserCannotRefresh() throws Exception {
         String email = moderator(List.of());
         Cookie refresh = login(email).getResponse().getCookie(COOKIE);

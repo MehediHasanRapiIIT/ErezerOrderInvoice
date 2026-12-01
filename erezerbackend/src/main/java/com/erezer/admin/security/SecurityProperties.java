@@ -24,7 +24,9 @@ public record SecurityProperties(
             @NotBlank(message = "JWT_SECRET must be set") String secret,
             @NotBlank String issuer,
             @NotNull Duration accessTokenTtl,
-            @NotNull Duration refreshTokenTtl) {
+            @NotNull Duration refreshTokenTtl,
+            /** Admins: no idle sign-out, the session only ends after this long unused. */
+            @NotNull Duration adminRefreshTokenTtl) {
     }
 
     public record RefreshCookie(@NotBlank String name, @NotBlank String path, boolean secure) {

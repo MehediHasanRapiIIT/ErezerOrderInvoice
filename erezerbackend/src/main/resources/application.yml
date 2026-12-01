@@ -81,6 +81,8 @@ app:
       access-token-ttl: ${JWT_ACCESS_TTL:15m}
       # Each refresh starts a new window, so this is the idle timeout: 30 minutes without using the panel signs out.
       refresh-token-ttl: ${JWT_REFRESH_TTL:30m}
+      # Admins stay signed in until they sign out; only 30 days without opening the panel ends their session.
+      admin-refresh-token-ttl: ${JWT_ADMIN_REFRESH_TTL:30d}
     refresh-cookie:
       name: erezer_rt
       path: /api/auth

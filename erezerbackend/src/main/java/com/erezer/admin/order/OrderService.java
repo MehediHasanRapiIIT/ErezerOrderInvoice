@@ -438,6 +438,8 @@ public class OrderService {
                     && Objects.equals(a.getColor(), b.getColor())
                     && Objects.equals(a.getSize(), b.getSize())
                     && a.getUnitPrice().compareTo(b.getUnitPrice()) == 0
+                    && a.getDiscountType() == b.getDiscountType()
+                    && a.getDiscountValue().compareTo(b.getDiscountValue()) == 0
                     && a.getQuantity() == b.getQuantity()
                     && Objects.equals(a.getVariantId(), b.getVariantId())
                     && Objects.equals(a.getStockItemId(), b.getStockItemId())
@@ -470,7 +472,8 @@ public class OrderService {
         String code = blankToNull(request.productCode());
         OrderItem item = new OrderItem(request.productName().trim(), code == null ? null : code.toUpperCase(Locale.ROOT),
                 blankToNull(request.description()), blankToNull(request.color()), blankToNull(request.size()),
-                request.unitPrice(), request.quantity(), itemImages, imageDescriptions(request));
+                request.unitPrice(), request.quantity(), request.discountType(), request.discountValue(), itemImages,
+                imageDescriptions(request));
         if (pick != null) {
             item.useStock(pick);
         }

@@ -50,7 +50,9 @@ record InvoiceData(
             BigDecimal unitPrice,
             int quantity,
             BigDecimal lineTotal,
-            List<PreparedImage> images) {
+            List<PreparedImage> images,
+            /** e.g. "10% off · − ৳180.00"; null without a product discount. */
+            String discount) {
 
         String variant() {
             if (color != null && size != null) {

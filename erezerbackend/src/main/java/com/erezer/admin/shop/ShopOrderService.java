@@ -91,7 +91,8 @@ public class ShopOrderService {
                 imageIds.forEach(id -> descriptions.put(id, item.imageDescription().trim()));
             }
             items.add(new OrderItemRequest(item.productName().trim(), item.productCode(), item.description(), item.color(),
-                    item.size(), item.unitPrice(), item.quantity(), imageIds, null, null, descriptions));
+                    item.size(), item.unitPrice(), item.quantity(), imageIds, null, null, descriptions, item.discountType(),
+                    item.discountValue()));
         }
 
         OrderRequest request = new OrderRequest(number, order.paymentMethod(), order.customer(), order.deliveryCharge(),

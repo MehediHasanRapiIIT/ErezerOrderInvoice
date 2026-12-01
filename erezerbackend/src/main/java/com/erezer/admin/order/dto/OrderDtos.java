@@ -2,6 +2,7 @@ package com.erezer.admin.order.dto;
 
 import com.erezer.admin.order.DeliveryPaidBy;
 import com.erezer.admin.order.ExchangeReason;
+import com.erezer.admin.order.ItemDiscountType;
 import com.erezer.admin.order.OrderPlatform;
 import com.erezer.admin.order.OrderStatus;
 import com.erezer.admin.order.OrderType;
@@ -89,7 +90,10 @@ public final class OrderDtos {
             /** The variant's size (its name replaces {@code size}); may be left out when the variant has one size. */
             Long stockItemId,
             /** A description for each image, by file id; printed under the image on the invoice. */
-            @Size(max = 10) Map<Long, @Size(max = 500) String> imageDescriptions) {
+            @Size(max = 10) Map<Long, @Size(max = 500) String> imageDescriptions,
+            /** This product's own discount: a percentage or a flat amount off the line; left out, none. */
+            ItemDiscountType discountType,
+            @DecimalMin("0") @DecimalMax("9999999") @Digits(integer = 10, fraction = 2) BigDecimal discountValue) {
     }
 
     public record StatusChangeRequest(
@@ -349,7 +353,11 @@ public final class OrderDtos {
             BigDecimal lineTotal,
             List<Image> images,
             Long variantId,
-            Long stockItemId) {
+            Long stockItemId,
+            ItemDiscountType discountType,
+            BigDecimal discountValue,
+            /** Taka off the line; {@code lineTotal} is after it. */
+            BigDecimal discountAmount) {
     }
 
     public record Image(long fileId, String url, String description) {

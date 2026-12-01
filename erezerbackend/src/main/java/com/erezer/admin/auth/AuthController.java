@@ -65,6 +65,13 @@ class AuthController {
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO)).build();
     }
 
+    /** "Sign out of all devices": every session of this account ends, including this one. */
+    @PostMapping("/logout-all")
+    ResponseEntity<Void> logoutAll() {
+        authService.logoutEverywhere(CurrentUser.id());
+        return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE, refreshCookie("", Duration.ZERO)).build();
+    }
+
     /**
      * "Forgot password": tells the admins, who set a new password on the Staff page. Always answers the same way, so
      * it doesn't reveal which emails have an account.
@@ -89,7 +96,7 @@ class AuthController {
     }
 
     private ResponseEntity<TokenResponse> withRefreshCookie(Session session) {
-        String cookie = refreshCookie(session.refreshToken(), properties.jwt().refreshTokenTtl());
+        String cookie = refreshCookie(session.refreshToken(), session.refreshTtl());
         return ResponseEntity.ok().header(HttpHeaders.SET_COOKIE, cookie).body(session.body());
     }
 

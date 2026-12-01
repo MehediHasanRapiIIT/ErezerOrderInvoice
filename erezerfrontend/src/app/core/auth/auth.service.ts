@@ -103,6 +103,16 @@ export class AuthService {
     }
   }
 
+  /** Ends every session of this account on every device, then shows the login page. */
+  logoutEverywhere(): Observable<void> {
+    return this.http.post<void>(`${this.baseUrl}/logout-all`, null, { withCredentials: true }).pipe(
+      tap(() => {
+        this.clearSession();
+        void this.router.navigate(['/login']);
+      }),
+    );
+  }
+
   /** @param idle signed out for inactivity: the login page says so */
   logout(idle = false): void {
     this.http.post<void>(`${this.baseUrl}/logout`, null, { withCredentials: true }).subscribe({
@@ -172,10 +182,11 @@ export class AuthService {
     return Date.now() - latest;
   }
 
+  /** Admins stay signed in until they sign out; everyone else is signed out after 30 idle minutes. */
   private watchIdle(): void {
     clearInterval(this.idleTimer);
     this.idleTimer = setInterval(() => {
-      if (this.currentUser() && this.idleFor() >= IDLE_TIMEOUT_MS) {
+      if (this.currentUser() && this.currentUser()!.role !== 'ADMIN' && this.idleFor() >= IDLE_TIMEOUT_MS) {
         this.logout(true);
       }
     }, 30_000);

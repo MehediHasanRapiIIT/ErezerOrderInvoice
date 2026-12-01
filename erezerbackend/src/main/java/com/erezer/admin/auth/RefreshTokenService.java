@@ -2,6 +2,7 @@ package com.erezer.admin.auth;
 
 import com.erezer.admin.auth.RefreshToken.RevokeReason;
 import com.erezer.admin.common.error.ApiException;
+import com.erezer.admin.security.Role;
 import com.erezer.admin.security.SecurityProperties;
 import com.erezer.admin.user.User;
 import java.nio.charset.StandardCharsets;
@@ -51,9 +52,17 @@ class RefreshTokenService {
         random.nextBytes(bytes);
         String raw = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         Instant now = clock.instant();
-        tokens.save(new RefreshToken(user, hash(raw), now, now.plus(jwtProperties.refreshTokenTtl()),
+        tokens.save(new RefreshToken(user, hash(raw), now, now.plus(ttlFor(user)),
                 client.userAgent(), client.ipAddress()));
         return raw;
+    }
+
+    /**
+     * How long a session lasts without use: admins stay signed in (up to 30 days unused); everyone else is signed out
+     * after 30 idle minutes.
+     */
+    Duration ttlFor(User user) {
+        return user.getRole() == Role.ADMIN ? jwtProperties.adminRefreshTokenTtl() : jwtProperties.refreshTokenTtl();
     }
 
     /** Validates and revokes the presented token, returning its owner. The caller issues a replacement. */

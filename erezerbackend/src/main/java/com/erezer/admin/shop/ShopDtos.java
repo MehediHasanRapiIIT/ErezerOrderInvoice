@@ -53,7 +53,10 @@ public final class ShopDtos {
             @Size(max = 30) String size,
             @NotNull @DecimalMin("0") @DecimalMax("9999999") @Digits(integer = 10, fraction = 2) BigDecimal unitPrice,
             @Min(1) @Max(10000) int quantity,
-            @Size(max = 500) String imageDescription) {
+            @Size(max = 500) String imageDescription,
+            /** Optional: this product's discount, a percentage or a flat amount off the line. */
+            com.erezer.admin.order.ItemDiscountType discountType,
+            @DecimalMin("0") @DecimalMax("9999999") @Digits(integer = 10, fraction = 2) BigDecimal discountValue) {
     }
 
     public enum Outcome {
