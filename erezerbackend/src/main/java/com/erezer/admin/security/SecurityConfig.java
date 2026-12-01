@@ -67,6 +67,8 @@ public class SecurityConfig {
                         // The Erezer shop sends orders with its own key (checked in the controller).
                         .requestMatchers(HttpMethod.POST, "/api/integrations/shop/orders").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/integrations/shop/ping").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/integrations/shop/status-changes").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/integrations/shop/orders/*/cancel").permitAll()
                         .requestMatchers("/api/docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

@@ -20,7 +20,10 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -41,10 +44,12 @@ class ShopController {
 
     private final ShopConnectionService connection;
     private final ShopOrderService orders;
+    private final ShopStatusFeed feed;
 
-    ShopController(ShopConnectionService connection, ShopOrderService orders) {
+    ShopController(ShopConnectionService connection, ShopOrderService orders, ShopStatusFeed feed) {
         this.connection = connection;
         this.orders = orders;
+        this.feed = feed;
     }
 
     @PostMapping(path = "/api/integrations/shop/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -68,6 +73,26 @@ class ShopController {
     Map<String, Object> ping(@RequestHeader(name = "X-Shop-Key", required = false) String key) {
         requireKey(key);
         return Map.of("ok", true);
+    }
+
+    /** Status changes of the shop's orders after {@code after} (a change id), oldest first. */
+    @GetMapping("/api/integrations/shop/status-changes")
+    ShopStatusFeed.Page statusChanges(@RequestHeader(name = "X-Shop-Key", required = false) String key,
+            @RequestParam(defaultValue = "0") long after, @RequestParam(defaultValue = "200") int limit) {
+        requireKey(key);
+        return feed.changesAfter(after, limit);
+    }
+
+    /** The customer cancelled this order on the website: cancelled here too, unless the parcel has left. */
+    @PostMapping("/api/integrations/shop/orders/{number}/cancel")
+    ShopStatusFeed.CancelResult cancel(@RequestHeader(name = "X-Shop-Key", required = false) String key,
+            @PathVariable String number, @RequestBody(required = false) Map<String, String> body) {
+        requireKey(key);
+        String reason = body == null ? null : body.get("reason");
+        if (reason != null && reason.length() > 500) {
+            reason = reason.substring(0, 500);
+        }
+        return feed.cancel(number, reason);
     }
 
     private void requireKey(String key) {

@@ -311,6 +311,39 @@ public class OrderService {
         return true;
     }
 
+    /** What became of a cancellation the shop's customer made. */
+    public enum ShopCancel {
+        /** Cancelled here now. */
+        CANCELLED,
+        /** It already was. */
+        ALREADY_CANCELLED,
+        /** Too late: the parcel has left (or the order is finished); a note on the order tells staff. */
+        TOO_LATE
+    }
+
+    /**
+     * The customer cancelled on the Erezer website. Cancels the order here while it is still possible (before it is
+     * shipped); otherwise leaves a note on the order so staff can stop the parcel.
+     */
+    @Transactional
+    public ShopCancel cancelFromShop(long orderId, String reason, long userId) {
+        Order order = load(orderId);
+        if (order.getStatus() == OrderStatus.CANCELLED) {
+            return ShopCancel.ALREADY_CANCELLED;
+        }
+        String why = blankToNull(reason);
+        if (!order.getStatus().canMoveTo(OrderStatus.CANCELLED)) {
+            notes.save(new OrderNote(orderId, "The customer cancelled this order on the Erezer website, but it is already "
+                    + order.getStatus().label().toLowerCase() + ". Stop the parcel if you can."
+                    + (why == null ? "" : " Reason: " + why), userId, clock.instant()));
+            return ShopCancel.TOO_LATE;
+        }
+        order.changeStatus(OrderStatus.CANCELLED,
+                "Cancelled by the customer on the Erezer website" + (why == null ? "" : " · " + why), userId, clock.instant());
+        stock.syncOrder(order, StockReason.ORDER_CANCELLED, userId);
+        return ShopCancel.CANCELLED;
+    }
+
     /** Records the real courier charge (null clears it) at any time and, for returned orders, the return charge. */
     @Transactional
     public void recordCourierCost(long orderId, BigDecimal courierCharge, BigDecimal returnCharge) {

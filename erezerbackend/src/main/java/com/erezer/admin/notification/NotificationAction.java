@@ -29,6 +29,8 @@ public enum NotificationAction {
     COURIER_WEBHOOK_TOKEN_CHANGED("Courier", "Courier webhook token changed", COURIER_SETTINGS),
     SHOP_KEY_CHANGED("Shop", "Shop connection key made", SHOP_CONNECTION),
     SHOP_DISCONNECTED("Shop", "Shop disconnected", SHOP_CONNECTION),
+    SHOP_ORDER_CANCELLED("Shop", "Customer cancelled on the website", ORDER),
+    SHOP_CANCEL_TOO_LATE("Shop", "Customer cancelled on the website, but the parcel has left", ORDER),
 
     VARIANT_CREATED("Stock", "Stock item added", VARIANT),
     VARIANTS_CREATED("Stock", "Stock items added in bulk", VARIANTS),

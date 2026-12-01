@@ -130,7 +130,79 @@ class ShopOrderIntegrationTest extends IntegrationTest {
                 .andExpect(jsonPath("$.message").isNotEmpty());
     }
 
+    @Test
+    void theShopSeesItsOrdersStatusChangesInOrder() throws Exception {
+        String key = newKey();
+        String number = "EZ-" + ThreadLocalRandom.current().nextInt(100000, 999999);
+        long id = ((Number) read(send(key, number).actions.andExpect(status().isCreated()).andReturn(), "$.orderId")).longValue();
+
+        long start = lastChangeId(key);
+        moveTo(id, "{\"status\":\"ACCEPTED\"}");
+        moveTo(id, "{\"status\":\"SHIPPED\",\"courier\":\"Steadfast\",\"trackingNumber\":\"SF123\"}");
+
+        mvc.perform(get("/api/integrations/shop/status-changes").param("after", Long.toString(start)).header("X-Shop-Key", key))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.changes[?(@.orderNumber == '%s')].toStatus", number).value(org.hamcrest.Matchers.contains("ACCEPTED", "SHIPPED")))
+                .andExpect(jsonPath("$.changes[?(@.orderNumber == '%s' && @.toStatus == 'SHIPPED')].trackingNumber", number).value(org.hamcrest.Matchers.contains("SF123")))
+                .andExpect(jsonPath("$.changes[?(@.orderNumber == '%s' && @.toStatus == 'SHIPPED')].changedByName", number).value(org.hamcrest.Matchers.everyItem(org.hamcrest.Matchers.notNullValue())));
+
+        // Only with the key.
+        mvc.perform(get("/api/integrations/shop/status-changes").header("X-Shop-Key", "ezs_wrong")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void aCustomerCancelOnTheWebsiteCancelsHereUntilTheParcelLeaves() throws Exception {
+        String key = newKey();
+        String early = "EZ-" + ThreadLocalRandom.current().nextInt(100000, 999999);
+        long earlyId = ((Number) read(send(key, early).actions.andReturn(), "$.orderId")).longValue();
+
+        cancel(key, early).andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("CANCELLED")).andExpect(jsonPath("$.status").value("CANCELLED"));
+        mvc.perform(get("/api/orders/" + earlyId).header("Authorization", admin))
+                .andExpect(jsonPath("$.status").value("CANCELLED"))
+                .andExpect(jsonPath("$.history[-1].note").value(org.hamcrest.Matchers.containsString("Erezer website")));
+        cancel(key, early).andExpect(jsonPath("$.outcome").value("ALREADY_CANCELLED"));
+
+        String late = "EZ-" + ThreadLocalRandom.current().nextInt(100000, 999999);
+        long lateId = ((Number) read(send(key, late).actions.andReturn(), "$.orderId")).longValue();
+        moveTo(lateId, "{\"status\":\"SHIPPED\",\"courier\":\"Steadfast\",\"trackingNumber\":\"SF9\"}");
+        cancel(key, late).andExpect(jsonPath("$.outcome").value("TOO_LATE")).andExpect(jsonPath("$.status").value("SHIPPED"));
+        mvc.perform(get("/api/orders/" + lateId).header("Authorization", admin))
+                .andExpect(jsonPath("$.status").value("SHIPPED"))
+                .andExpect(jsonPath("$.notes[0].body").value(org.hamcrest.Matchers.containsString("Stop the parcel")));
+
+        cancel(key, "EZ-NOPE").andExpect(status().isNotFound());
+        cancel("ezs_wrong", early).andExpect(status().isUnauthorized());
+    }
+
     // ---- helpers ----
+
+    private ResultActions cancel(String key, String number) throws Exception {
+        return mvc.perform(post("/api/integrations/shop/orders/" + number + "/cancel").header("X-Shop-Key", key)
+                .contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"Changed my mind\"}"));
+    }
+
+    private void moveTo(long id, String body) throws Exception {
+        mvc.perform(post("/api/orders/" + id + "/status").header("Authorization", admin)
+                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
+    }
+
+    /** The newest change id the shop can see now. */
+    private long lastChangeId(String key) throws Exception {
+        long after = 0;
+        while (true) {
+            var page = mvc.perform(get("/api/integrations/shop/status-changes").param("after", Long.toString(after))
+                    .header("X-Shop-Key", key)).andReturn();
+            java.util.List<Number> ids = com.jayway.jsonpath.JsonPath.read(page.getResponse().getContentAsString(), "$.changes[*].id");
+            if (ids.isEmpty()) {
+                return after;
+            }
+            after = ids.getLast().longValue();
+            if (!Boolean.TRUE.equals(com.jayway.jsonpath.JsonPath.read(page.getResponse().getContentAsString(), "$.more"))) {
+                return after;
+            }
+        }
+    }
 
     private record MvcResultHolder(ResultActions actions) {
     }
