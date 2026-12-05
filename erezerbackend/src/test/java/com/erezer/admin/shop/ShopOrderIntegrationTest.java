@@ -10,6 +10,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -175,7 +176,127 @@ class ShopOrderIntegrationTest extends IntegrationTest {
         cancel("ezs_wrong", early).andExpect(status().isUnauthorized());
     }
 
+    @Test
+    void theShopChangesAnOrderItSentUntilItShips() throws Exception {
+        String key = newKey();
+        String number = "EZ-" + ThreadLocalRandom.current().nextInt(100000, 999999);
+        long id = ((Number) read(send(key, number, new MockMultipartFile("item-0", "front.png", "image/png", png())).actions
+                .andReturn(), "$.orderId")).longValue();
+        Number photo = read(mvc.perform(get("/api/orders/" + id).header("Authorization", admin)).andReturn(), "$.items[0].images[0].fileId");
+
+        // The customer phoned: a second tee (3 now), a cap added, a new address. Paid 1060, so the advance still fits.
+        String changed = order(number)
+                .replace("House 1, Road 2, Dhanmondi", "Flat 5B, Road 11, Banani")
+                .replace("\"quantity\":2", "\"quantity\":3")
+                .replace("\"imageDescription\":\"Black · Drop Shoulder · L\"}]",
+                        "\"imageDescription\":\"Black · Drop Shoulder · L\"},"
+                                + "{\"productName\":\"Cap\",\"productCode\":\"CP-00003\",\"color\":\"Red\",\"size\":null,"
+                                + "\"unitPrice\":300,\"quantity\":1,\"imageDescription\":\"Red\"}]");
+        update(key, number, changed, new MockMultipartFile("item-0", "again.png", "image/png", png()),
+                new MockMultipartFile("item-1", "cap.png", "image/png", png()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outcome").value("UPDATED"));
+
+        mvc.perform(get("/api/orders/" + id).header("Authorization", admin))
+                .andExpect(jsonPath("$.customer.address").value("Flat 5B, Road 11, Banani"))
+                .andExpect(jsonPath("$.items.length()").value(2))
+                .andExpect(jsonPath("$.items[0].quantity").value(3))
+                .andExpect(jsonPath("$.items[0].images.length()").value(1))
+                .andExpect(jsonPath("$.items[0].images[0].fileId").value(photo.longValue()))   // kept, not uploaded again
+                .andExpect(jsonPath("$.items[1].productName").value("Cap"))
+                .andExpect(jsonPath("$.items[1].images.length()").value(1))
+                .andExpect(jsonPath("$.total").value(1860.0));
+
+        // The shop's own change is not listed back to it.
+        long seen = lastEditId(key);
+        mvc.perform(get("/api/integrations/shop/order-edits").param("after", "0").header("X-Shop-Key", key))
+                .andExpect(jsonPath("$.edits[?(@.orderNumber == '%s')]", number).isEmpty());
+
+        // Shipped: no more changes, from the shop or here.
+        moveTo(id, "{\"status\":\"SHIPPED\",\"courier\":\"Steadfast\",\"trackingNumber\":\"SF77\"}");
+        update(key, number, changed).andExpect(jsonPath("$.outcome").value("FAILED"))
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("shipped")));
+        mvc.perform(get("/api/orders/" + id).header("Authorization", admin)).andExpect(jsonPath("$.editable").value(false));
+        mvc.perform(put("/api/orders/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                        .content(staffEdit(id, 0)))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SHOP_ORDER_SHIPPED"));
+        mvc.perform(get("/api/integrations/shop/order-edits").param("after", Long.toString(seen)).header("X-Shop-Key", key))
+                .andExpect(jsonPath("$.edits").isEmpty());
+    }
+
+    @Test
+    void aStaffEditHereIsListedForTheShopWithProductDiscountsInTheTotalDiscount() throws Exception {
+        String key = newKey();
+        String number = "EZ-" + ThreadLocalRandom.current().nextInt(100000, 999999);
+        long id = ((Number) read(send(key, number).actions.andReturn(), "$.orderId")).longValue();
+        long seen = lastEditId(key);
+
+        // Staff give the tee ৳100 off.
+        mvc.perform(put("/api/orders/" + id).header("Authorization", admin).contentType(MediaType.APPLICATION_JSON)
+                .content(staffEdit(id, 100))).andExpect(status().isOk());
+
+        mvc.perform(get("/api/integrations/shop/order-edits").param("after", Long.toString(seen)).header("X-Shop-Key", key))
+                .andExpect(jsonPath("$.edits.length()").value(1))
+                .andExpect(jsonPath("$.edits[0].orderNumber").value(number))
+                .andExpect(jsonPath("$.edits[0].editedByName").isNotEmpty())
+                .andExpect(jsonPath("$.edits[0].discount").value(100.0))
+                .andExpect(jsonPath("$.edits[0].items[0].quantity").value(2))
+                .andExpect(jsonPath("$.edits[0].customer.phone").value("+8801712345678"));
+
+        // The shop answers with the same order (discount 100 now on its side): the tee keeps its own discount here,
+        // and the total stays the same.
+        update(key, number, order(number).replace("\"discount\":0", "\"discount\":100").replace("\"advance\":1060", "\"advance\":0"))
+                .andExpect(jsonPath("$.outcome").value("UPDATED"));
+        mvc.perform(get("/api/orders/" + id).header("Authorization", admin))
+                .andExpect(jsonPath("$.items[0].discountValue").value(100.0))
+                .andExpect(jsonPath("$.discount").value(0.0))
+                .andExpect(jsonPath("$.total").value(960.0));
+    }
+
     // ---- helpers ----
+
+    private ResultActions update(String key, String number, String body, MockMultipartFile... photos) throws Exception {
+        var request = multipart("/api/integrations/shop/orders/" + number)
+                .file(new MockMultipartFile("order", "", "application/json", body.getBytes()));
+        for (MockMultipartFile photo : photos) {
+            request.file(photo);
+        }
+        request.with(r -> {
+            r.setMethod("PUT");
+            return r;
+        });
+        return mvc.perform(request.header("X-Shop-Key", key));
+    }
+
+    /** The order as staff would save it from the edit page, with {@code lineDiscount} taka off the first product. */
+    private String staffEdit(long id, int lineDiscount) throws Exception {
+        var detail = mvc.perform(get("/api/orders/" + id).header("Authorization", admin)).andReturn();
+        String json = detail.getResponse().getContentAsString();
+        Number version = com.jayway.jsonpath.JsonPath.read(json, "$.version");
+        String number = com.jayway.jsonpath.JsonPath.read(json, "$.orderNumber");
+        return """
+                {"orderNumber":"%s","paymentMethod":"CASH","version":%d,"advance":0,
+                 "customer":{"name":"Rahim Uddin","phone":"+8801712345678","email":"rahim@example.com","address":"House 1, Road 2, Dhanmondi"},
+                 "deliveryCharge":60,"discount":0,
+                 "items":[{"productName":"Drop Shoulder Tee","productCode":"TS-00012","color":"Black","size":"L",
+                           "unitPrice":500,"quantity":2,"discountType":"FLAT","discountValue":%d}]}
+                """.formatted(number, version.longValue(), lineDiscount);
+    }
+
+    /** The newest edit id the shop can see now. */
+    private long lastEditId(String key) throws Exception {
+        String json = mvc.perform(get("/api/integrations/shop/order-edits").param("after", "0").param("limit", "100")
+                .header("X-Shop-Key", key)).andReturn().getResponse().getContentAsString();
+        java.util.List<Number> ids = com.jayway.jsonpath.JsonPath.read(json, "$.edits[*].id");
+        long last = ids.isEmpty() ? 0 : ids.getLast().longValue();
+        while (Boolean.TRUE.equals(com.jayway.jsonpath.JsonPath.read(json, "$.more"))) {
+            json = mvc.perform(get("/api/integrations/shop/order-edits").param("after", Long.toString(last)).param("limit", "100")
+                    .header("X-Shop-Key", key)).andReturn().getResponse().getContentAsString();
+            ids = com.jayway.jsonpath.JsonPath.read(json, "$.edits[*].id");
+            if (!ids.isEmpty()) last = ids.getLast().longValue();
+        }
+        return last;
+    }
 
     private ResultActions cancel(String key, String number) throws Exception {
         return mvc.perform(post("/api/integrations/shop/orders/" + number + "/cancel").header("X-Shop-Key", key)

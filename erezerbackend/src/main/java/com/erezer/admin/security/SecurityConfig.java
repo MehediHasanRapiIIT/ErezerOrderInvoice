@@ -69,6 +69,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/integrations/shop/ping").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/integrations/shop/status-changes").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/integrations/shop/orders/*/cancel").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/api/integrations/shop/orders/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/integrations/shop/order-edits").permitAll()
                         .requestMatchers("/api/docs/**").permitAll()
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

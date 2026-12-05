@@ -47,9 +47,12 @@ public class OrderQueryService {
     private final ReturnService returnService;
     private final EntityManager entityManager;
 
+    private final com.erezer.admin.shop.ShopEditRule shopRule;
+
     OrderQueryService(OrderRepository orders, OrderNoteRepository notes, UserDirectory userDirectory,
             FileService files, AppProperties appProperties, ExchangeItemRepository exchangeItems, ReturnService returnService,
-            EntityManager entityManager) {
+            EntityManager entityManager, com.erezer.admin.shop.ShopEditRule shopRule) {
+        this.shopRule = shopRule;
         this.entityManager = entityManager;
         this.exchangeItems = exchangeItems;
         this.returnService = returnService;
@@ -137,7 +140,7 @@ public class OrderQueryService {
                 items, order.getSubtotal(), order.getDiscount(), order.getDeliveryCharge(), order.getTotal(),
                 order.getAdvanceAmount(), order.getDueAmount(), order.getReturnDeliveryCharge(), order.getCourier(), order.getTrackingNumber(),
                 userRef(names, order.getCreatedBy()), order.getCreatedAt(), order.getUpdatedAt(), order.getVersion(),
-                order.isEditable(), allowedStatuses(order),
+                order.isEditable() && !shopRule.editingClosed(order), allowedStatuses(order),
                 order.getStatusHistory().stream()
                         .map(h -> new StatusChange(h.getFromStatus(), h.getToStatus(), h.getNote(),
                                 userRef(names, h.getChangedBy()), h.getChangedAt()))

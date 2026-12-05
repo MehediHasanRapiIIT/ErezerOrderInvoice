@@ -46,8 +46,14 @@ public class OrderService {
     private final Clock clock;
     private final SecureRandom random = new SecureRandom();
 
+    private final com.erezer.admin.shop.ShopEditRule shopRule;
+    private final org.springframework.context.ApplicationEventPublisher events;
+
     OrderService(OrderRepository orders, OrderNoteRepository notes, FileService files, StockService stock,
-            ReturnService returns, JdbcClient jdbc, AppProperties appProperties, Clock clock) {
+            ReturnService returns, JdbcClient jdbc, AppProperties appProperties, Clock clock,
+            com.erezer.admin.shop.ShopEditRule shopRule, org.springframework.context.ApplicationEventPublisher events) {
+        this.shopRule = shopRule;
+        this.events = events;
         this.returns = returns;
         this.jdbc = jdbc;
         this.appProperties = appProperties;
@@ -86,6 +92,10 @@ public class OrderService {
         if (!order.isEditable()) {
             throw ApiException.conflict("ORDER_LOCKED", "Cancelled or returned orders can no longer be edited");
         }
+        if (shopRule.editingClosed(order)) {
+            throw ApiException.conflict("SHOP_ORDER_SHIPPED",
+                    "This order came from the Erezer shop and is already shipped, so it can no longer be changed");
+        }
         // Exchanges and returns point at this order's item rows, so its products stay as they are; the customer,
         // payment and delivery details can still be corrected.
         boolean productsLocked = orders.hasExchanges(id) || returns.hasReturns(id);
@@ -98,6 +108,7 @@ public class OrderService {
         order.touch(clock.instant());
         stock.syncOrder(order, StockReason.ORDER_CHANGED, userId);
         changeDate(order, request.orderedAt(), userId, canSetDate);
+        events.publishEvent(new OrderEditedEvent(id, userId));
     }
 
     /**

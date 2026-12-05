@@ -24,7 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ShopConnectionService {
 
-    static final String SYSTEM_EMAIL = "shop-orders@erezer.invalid";
+    public static final String SYSTEM_EMAIL = "shop-orders@erezer.invalid";
     static final String SYSTEM_NAME = "Erezer website";
     private static final String PREFIX = "ezs_";
 

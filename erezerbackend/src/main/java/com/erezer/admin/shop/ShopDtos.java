@@ -64,6 +64,8 @@ public final class ShopDtos {
         CREATED,
         /** An order with this number is already here; nothing was changed. */
         EXISTS,
+        /** The shop's changes to an order it sent were taken. */
+        UPDATED,
         /** Not added; {@code message} says why. */
         FAILED
     }

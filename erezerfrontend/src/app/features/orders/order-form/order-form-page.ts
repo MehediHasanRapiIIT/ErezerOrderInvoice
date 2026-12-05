@@ -382,7 +382,9 @@ export class OrderFormPage implements OnInit, HasUnsavedChanges {
     this.api.get(id).subscribe({
       next: (order) => {
         if (!order.editable) {
-          this.toast.error('Cancelled or returned orders can no longer be edited');
+          this.toast.error(order.status === 'CANCELLED' || order.status === 'RETURNED'
+            ? 'Cancelled or returned orders can no longer be edited'
+            : 'This order came from the Erezer shop and is already shipped, so it can no longer be changed');
           void this.router.navigate(['/orders', id]);
           return;
         }

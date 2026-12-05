@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestHeader;
@@ -45,11 +46,13 @@ class ShopController {
     private final ShopConnectionService connection;
     private final ShopOrderService orders;
     private final ShopStatusFeed feed;
+    private final ShopOrderEdits edits;
 
-    ShopController(ShopConnectionService connection, ShopOrderService orders, ShopStatusFeed feed) {
+    ShopController(ShopConnectionService connection, ShopOrderService orders, ShopStatusFeed feed, ShopOrderEdits edits) {
         this.connection = connection;
         this.orders = orders;
         this.feed = feed;
+        this.edits = edits;
     }
 
     @PostMapping(path = "/api/integrations/shop/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -73,6 +76,32 @@ class ShopController {
     Map<String, Object> ping(@RequestHeader(name = "X-Shop-Key", required = false) String key) {
         requireKey(key);
         return Map.of("ok", true);
+    }
+
+    /**
+     * The shop changed an order it sent (before it is shipped): the same multipart request as sending it, the order as
+     * it is now. Products that are the same as before keep their photos and stock link here; new ones bring photos.
+     */
+    @PutMapping(path = "/api/integrations/shop/orders/{number}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    ShopOrderResult update(@RequestHeader(name = "X-Shop-Key", required = false) String key, @PathVariable String number,
+            @Valid @RequestPart("order") ShopOrder order, MultipartHttpServletRequest request) {
+        requireKey(key);
+        Map<Integer, List<MultipartFile>> photos = new HashMap<>();
+        request.getMultiFileMap().forEach((name, files) -> {
+            Matcher m = ITEM_PART.matcher(name);
+            if (m.matches()) {
+                photos.put(Integer.parseInt(m.group(1)), files);
+            }
+        });
+        return edits.update(number, order, photos);
+    }
+
+    /** Staff edits of the shop's orders after {@code after} (an edit id), oldest first, each with the order as it is now. */
+    @GetMapping("/api/integrations/shop/order-edits")
+    ShopOrderEdits.Page orderEdits(@RequestHeader(name = "X-Shop-Key", required = false) String key,
+            @RequestParam(defaultValue = "0") long after, @RequestParam(defaultValue = "100") int limit) {
+        requireKey(key);
+        return edits.editsAfter(after, limit);
     }
 
     /** Status changes of the shop's orders after {@code after} (a change id), oldest first. */
